@@ -1,0 +1,46 @@
+name: Check live streams
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      deliver:
+        description: Send real alerts for newly live streams
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: live-notifications
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest -q
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .notifier-state/
+          key: sent-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sent-v1-
+      - name: Check sources
+        id: check
+        env:
+          ALERT_CONFIG: ${{ secrets.ALERT_CONFIG }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DELIVER: ${{ github.event_name == 'schedule' || inputs.deliver }}
+        run: |
+          if [ "$DELIVER" = "true" ]; then
+            python3 -B notifier.py
+          else
+            python3 -B notifier.py --dry-run
+          fi
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: ${{ !cancelled() && steps.check.outputs.changed == 'true' }}
+        with:
+          path: .notifier-state/
+          key: sent-v1-${{ github.run_id }}-${{ github.run_attempt }}
