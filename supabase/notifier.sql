@@ -135,19 +135,34 @@ begin
     insert into notifier.deliveries(channel_id,video_id,discord_message_id,status) values(dest.channel_id,vid,prior,outcome);
 end $$;
 
+create or replace function notifier.current_live_ids(source_id text)
+returns text[] language plpgsql set search_path = pg_catalog as $$
+declare res extensions.http_response; attempt integer;
+begin
+    for attempt in 1..2 loop
+        select * into res from extensions.http(('GET','https://www.youtube.com/channel/'||source_id||'/streams?hl=en',
+            array[extensions.http_header('User-Agent','Mozilla/5.0'),extensions.http_header('Accept-Language','en-US,en;q=0.8')],
+            null,null)::extensions.http_request);
+        if res.status<>200 then raise exception 'YouTube HTTP %',res.status; end if;
+        begin
+            return notifier.live_ids(res.content,source_id);
+        exception when raise_exception or invalid_text_representation then
+            -- Retry one incomplete page. Both responses must pass the same identity and live-badge checks.
+            if attempt=2 then raise; end if;
+        end;
+    end loop;
+    raise exception 'Unable to verify source';
+end $$;
+
 create or replace function notifier.run_once()
 returns void language plpgsql set search_path = pg_catalog as $$
-declare dest notifier.destination; src notifier.sources; res extensions.http_response; vids text[]; vid text;
+declare dest notifier.destination; src notifier.sources; vids text[]; vid text;
 begin
     if not pg_try_advisory_xact_lock(410034865) then return; end if;
     select * into strict dest from notifier.destination;
     for src in select * from notifier.sources order by id loop
         begin
-            select * into res from extensions.http(('GET','https://www.youtube.com/channel/'||src.id||'/streams?hl=en',
-                array[extensions.http_header('User-Agent','Mozilla/5.0'),extensions.http_header('Accept-Language','en-US,en;q=0.8')],
-                null,null)::extensions.http_request);
-            if res.status<>200 then raise exception 'YouTube HTTP %',res.status; end if;
-            vids:=notifier.live_ids(res.content,src.id);
+            vids:=notifier.current_live_ids(src.id);
             foreach vid in array vids loop
                 perform notifier.announce(dest,src.name,vid);
             end loop;
