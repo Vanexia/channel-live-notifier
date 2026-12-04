@@ -1,0 +1,4 @@
+with fixture as (
+select '{"metadata":{"channelMetadataRenderer":{"externalId":"owner"}},"contents":{"twoColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"selected":true,"title":"Live","content":{"richGridRenderer":{"contents":[{"richItemRenderer":{"content":{"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentId":"11111111111","contentImage":{"badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"}}}}},{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"22222222222","badges":[{"style":"UPCOMING"}]}}}},{"richItemRenderer":{"content":{"videoRenderer":{"videoId":"33333333333","badges":[{"style":"DEFAULT"}]}}}}]}}}}]}}}' as payload)
+select notifier.live_ids('<script>var ytInitialData = '||payload||';</script>','owner')=array['11111111111'] as live_only,
+notifier.message_body('Example','11111111111','404')->'allowed_mentions'=jsonb_build_object('parse','[]'::jsonb,'roles',jsonb_build_array('404'::text)) as role_only from fixture;
