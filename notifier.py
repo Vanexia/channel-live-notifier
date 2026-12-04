@@ -21,6 +21,8 @@ def configuration():
     cfg = json.loads(os.environ["ALERT_CONFIG"])
     if not all(re.fullmatch(r"[0-9]{15,20}", cfg[k]) for k in ("guild_id","channel_id","bot_id")):
         raise ValueError("Invalid Discord configuration")
+    if "role_id" in cfg and (not re.fullmatch(r"[0-9]{15,20}",cfg["role_id"]) or cfg["role_id"] == cfg["guild_id"]):
+        raise ValueError("Invalid notification role")
     if not cfg["sources"] or any(not CHANNEL.fullmatch(s["id"]) or not 1 <= len(s["name"]) <= 100
                                  for s in cfg["sources"]):
         raise ValueError("Invalid YouTube configuration")
@@ -92,6 +94,13 @@ def check_youtube(source):
 
 def can_post(cfg, roles, assigned, channel):
     guild, member = cfg["guild_id"], cfg["bot_id"]
+    required = (1<<10) | (1<<11) | (1<<16)
+    if "role_id" in cfg:
+        target = next((role for role in roles if role["id"] == cfg["role_id"]), None)
+        if not target or target["id"] == guild:
+            return False
+        if not target.get("mentionable"):
+            required |= 1<<17
     permissions = 0
     for role in roles:
         if role["id"] == guild or role["id"] in assigned:
@@ -106,7 +115,6 @@ def can_post(cfg, roles, assigned, channel):
                 allow |= int(ow["allow"])
                 deny |= int(ow["deny"])
         permissions = (permissions & ~deny) | allow
-    required = (1<<10) | (1<<11) | (1<<16)
     return permissions & required == required
 
 
@@ -188,8 +196,13 @@ def announce(cfg,source,vid,discord,marks,secret,enabled):
     if discord.already_posted(vid):
         marks.add(key)
         return 0
-    discord.send({"content":f"🔴 {source['name']} is live on YouTube!\nhttps://www.youtube.com/watch?v={vid}",
-                  "allowed_mentions":{"parse":[]},"nonce":key[:24],"enforce_nonce":True})
+    mentions = {"parse":[]}
+    prefix = ""
+    if cfg.get("role_id"):
+        mentions["roles"] = [cfg["role_id"]]
+        prefix = f"<@&{cfg['role_id']}> "
+    discord.send({"content":f"{prefix}🔴 {source['name']} is live on YouTube!\nhttps://www.youtube.com/watch?v={vid}",
+                  "allowed_mentions":mentions,"nonce":key[:24],"enforce_nonce":True})
     marks.add(key)
     return 1
 

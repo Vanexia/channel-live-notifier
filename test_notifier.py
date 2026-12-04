@@ -61,6 +61,25 @@ class NotifierTest(unittest.TestCase):
             n.announce(CFG,SRC,VID,discord,marks,b"x",True)
         self.assertFalse(marks)
 
+    def test_notifications_only_ping_the_configured_role(self):
+        discord = Mock()
+        discord.already_posted.return_value = False
+        n.announce(dict(CFG, role_id="404"), SRC, VID, discord, set(), b"test", True)
+        body = discord.send.call_args.args[0]
+        self.assertEqual(body["allowed_mentions"], {"parse": [], "roles": ["404"]})
+        self.assertTrue(body["content"].startswith("<@&404> "))
+
+    def test_restricted_role_requires_channel_mention_permission(self):
+        cfg = dict(CFG, role_id="404")
+        roles = [{"id":"101", "permissions":str(1024+2048+65536)},
+                 {"id":"404", "permissions":"0", "mentionable":False}]
+        ch = {"permission_overwrites":[]}
+        self.assertFalse(n.can_post(cfg, roles, [], ch))
+        ch["permission_overwrites"] = [{"type":1,"id":"303","allow":str(1<<17),"deny":"0"}]
+        self.assertTrue(n.can_post(cfg, roles, [], ch))
+        self.assertFalse(n.can_post(dict(cfg,role_id="999"), roles, [], ch))
+        self.assertFalse(n.can_post(dict(cfg,role_id="101"), roles, [], ch))
+
 
 if __name__ == "__main__":
     unittest.main()

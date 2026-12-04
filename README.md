@@ -1,6 +1,6 @@
 # Channel live notifier
 
-A scheduled GitHub Actions workflow checks the public Live tab of configured YouTube channels and sends a Discord message when a video has a live badge. A scheduled broadcast or replay has no live badge. The notifier posts a direct watch link and disables mentions.
+A scheduled GitHub Actions workflow checks the public Live tab of configured YouTube channels and sends a Discord message when a video has a live badge. A scheduled broadcast or replay has no live badge. The notifier posts a direct watch link. Set an optional Discord `role_id` in the configuration to mention that role alone. A role with mentionability turned off requires the bot’s channel-specific Mention Everyone permission.
 
 Set two Actions secrets: `DISCORD_BOT_TOKEN` and `ALERT_CONFIG`. The configuration contains Discord `guild_id`, `channel_id`, and `bot_id` strings, a `sources` list of objects with a YouTube channel `id` and display `name`, and a `skip` list of video IDs already live at installation. The destination needs View Channel, Read Message History and Send Messages.
 
